@@ -8,13 +8,13 @@ import json
 import os
 from typing import List, Dict, Any, Optional, Callable
 from datetime import date
-import re
 import yaml
 
 from ..config_lib import (
     TestJob,
     TestDefinitionFile,
     BuildConfig,
+    BuildVariant,
     DeploymentType,
     ResourceSize,
     Architecture,
@@ -122,6 +122,9 @@ class CircleCIGenerator(OutputGenerator):
                 )
                 self._add_workflow(circleci_config["workflows"], all_jobs, build_config)
 
+        if self.config.circleci.create_test_docker_images != "none":
+            self._add_docker_images_workflow(circleci_config["workflows"])
+
         return circleci_config
 
     def write_output(self, output: Dict[str, Any], destination: str) -> None:
@@ -174,38 +177,48 @@ class CircleCIGenerator(OutputGenerator):
         self, workflow: Dict[str, Any], build_config: BuildConfig
     ) -> List[str]:
         """
-        Add compilation build job.
+        Add compilation and frontend build jobs.
 
         Returns:
             List of build job names that tests depend on
         """
         build_job = self._create_build_job(build_config)
+        frontend_job = self._create_frontend_build_job(build_config)
 
         workflow["jobs"].append(build_job)
+        workflow["jobs"].append(frontend_job)
 
-        # Add non-maintainer build for x64 (non-instrumented builds only)
-        if (
-            not build_config.build_variant.is_instrumented
-            and not self.config.circleci.create_docker_images
-        ):
+        # Add non-maintainer smoke build (non-instrumented builds only)
+        if not build_config.build_variant.is_instrumented:
             non_maintainer_job = self._create_non_maintainer_build_job(build_config)
             workflow["jobs"].append(non_maintainer_job)
 
         # Extract job names from the dicts
         build_job_name = build_job["compile-linux"]["name"]
+        frontend_job_name = frontend_job["build-frontend"]["name"]
 
-        return [build_job_name]
+        return [build_job_name, frontend_job_name]
 
     def _create_build_job(self, build_config: BuildConfig) -> Dict[str, Any]:
         """Create compilation job definition."""
-        preset = "enterprise-pr"
+        preset = "pr"
 
         if build_config.architecture == Architecture.AARCH64:
-            preset += "-arm"
+            preset += "-arm64"
         else:
-            preset += "-x86_64"
+            preset += "-x64"
 
         preset += build_config.build_variant.get_suffix()
+
+        # Coverage has plain pr-*-coverage presets but no -no-v8 combos
+        # (coverage is a rare, CLI-only variant); when combined with
+        # arangod-without-v8 it keeps the coverage preset and gets USE_V8
+        # forced off via the Configure step's command-line override.
+        if (
+            not self.config.filter_criteria.v8
+            and not build_config.build_variant.is_coverage
+        ):
+            preset += "-no-v8"
 
         suffix = build_config.build_variant.get_suffix()
         name = f"build-{build_config.architecture.value}{suffix}"
@@ -226,29 +239,44 @@ class CircleCIGenerator(OutputGenerator):
 
         return {"compile-linux": params}
 
+    def _create_frontend_build_job(self, build_config: BuildConfig) -> Dict[str, Any]:
+        """Create frontend build job definition."""
+        suffix = build_config.build_variant.get_suffix()
+        name = f"build-{build_config.architecture.value}{suffix}-frontend"
+
+        return {"build-frontend": {"name": name}}
+
     def _create_non_maintainer_build_job(
         self, build_config: BuildConfig
     ) -> Dict[str, Any]:
         """Create non-maintainer build job for faster CI feedback."""
-        return {
-            "compile-linux": {
-                "context": ["sccache-aws-bucket"],
-                "resource-class": self.sizer.get_resource_class(
-                    ResourceSize.XXLARGE, build_config.architecture
-                ),
-                "name": f"build-non-maintainer-{build_config.architecture.value}",
-                "preset": "enterprise-pr-non-maintainer-x86_64",
-                "enterprise": True,
-                "arch": "x64",
-                "publish-artifacts": False,
-                "build-tests": False,
-            }
+        preset = (
+            "pr-non-maintainer-arm64"
+            if build_config.architecture == Architecture.AARCH64
+            else "pr-non-maintainer-x64"
+        )
+        params = {
+            "context": ["sccache-aws-bucket"],
+            "resource-class": self.sizer.get_resource_class(
+                ResourceSize.XXLARGE, build_config.architecture
+            ),
+            "name": f"build-non-maintainer-{build_config.architecture.value}",
+            "preset": preset,
+            "enterprise": True,
+            "arch": build_config.architecture.value,
+            "publish-artifacts": False,
+            "build-tests": False,
         }
+
+        if build_config.architecture == Architecture.AARCH64:
+            params["s3-prefix"] = "aarch64"
+
+        return {"compile-linux": params}
 
     def _add_optional_jobs(
         self, workflow: Dict[str, Any], build_config: BuildConfig, build_jobs: List[str]
     ) -> None:
-        """Add optional jobs (cppcheck, docker)."""
+        """Add optional jobs (cppcheck)."""
         # Cppcheck for x64 (non-instrumented builds only)
         if (
             build_config.architecture == Architecture.X64
@@ -258,38 +286,123 @@ class CircleCIGenerator(OutputGenerator):
                 {"run-cppcheck": {"name": "cppcheck", "requires": [build_jobs[0]]}}
             )
 
-        # Docker image creation
-        if self.config.circleci.create_docker_images:
-            self._add_docker_image_job(workflow, build_config, build_jobs)
+    # Architecture -> docker --platform arch
+    _DOCKER_IMAGE_ARCHES = (
+        (Architecture.X64, "amd64"),
+        (Architecture.AARCH64, "arm64"),
+    )
 
-    def _add_docker_image_job(
-        self, workflow: Dict[str, Any], build_config: BuildConfig, build_jobs: List[str]
-    ) -> None:
-        """Add docker image creation job."""
-        arch = "amd64" if build_config.architecture == Architecture.X64 else "arm64"
-        image = "public.ecr.aws/b0b8h2r4/enterprise-preview"
+    def _add_docker_images_workflow(self, workflows: Dict[str, Any]) -> None:
+        """
+        Add a dedicated workflow that builds and publishes the multi-arch
+        arangodb/core-test and arangodb/client-tools-test Docker images
+        (Ubuntu 26.04 based, maintainer-mode) to public ECR.
 
-        branch = self.env_getter("CIRCLE_BRANCH", "unknown-branch")
-        match = re.fullmatch(r"(.+\/)?(.+)", branch)
-        if match:
-            branch = match.group(2)
+        Tagging follows the nightly-packages convention: the manifest tag is
+        <community sha7>_<enterprise sha7>, per-arch tags append
+        -amd64/-arm64v8; both image names share the same tags.
 
-        sha1 = self.env_getter("CIRCLE_SHA1", "unknown-sha1")[:7]
-        tag = f"{self.date_provider()}-{branch}-{sha1}-{arch}"
+        This has to be a separate workflow rather than a job tacked onto the
+        per-architecture pr workflows: creating a multi-arch manifest needs
+        both architectures' built images in the same job graph, and CircleCI
+        workflows cannot depend on jobs in another workflow. Both
+        architectures are therefore compiled again here and handed off
+        through this workflow's own workspace.
+        """
+        workflow: Dict[str, Any] = {"jobs": []}
+        workflows["docker-images"] = workflow
+
+        # ENTERPRISE_COMMIT is exported by the setup pipeline's "Determine
+        # enterprise branch" step (config.yml).
+        community = (self.env_getter("CIRCLE_SHA1", "") or "unknown-sha1")[:7]
+        enterprise = (self.env_getter("ENTERPRISE_COMMIT", "") or "unknown-sha1")[:7]
+        tag = f"{community}_{enterprise}"
+
+        image_job_names = []
+        for architecture, docker_arch in self._DOCKER_IMAGE_ARCHES:
+            build_config = BuildConfig(
+                architecture=architecture, build_variant=BuildVariant.NORMAL
+            )
+
+            compile_job = self._create_docker_compile_job(build_config)
+            workflow["jobs"].append(compile_job)
+            compile_job_name = compile_job["compile-linux"]["name"]
+
+            image_job = self._create_docker_build_job(
+                build_config, docker_arch, [compile_job_name]
+            )
+            workflow["jobs"].append(image_job)
+            image_job_names.append(image_job["build-docker-image"]["name"])
 
         workflow["jobs"].append(
-            {
-                "create-docker-image": {
-                    "name": f"create-{build_config.architecture.value}-docker-image",
-                    "resource-class": self.sizer.get_resource_class(
-                        ResourceSize.CIRCLECI_LARGE, build_config.architecture
-                    ),
-                    "arch": arch,
-                    "tag": f"{image}:{tag}",
-                    "requires": build_jobs,
-                }
-            }
+            self._create_docker_manifest_job(tag, image_job_names)
         )
+
+    def _create_docker_compile_job(self, build_config: BuildConfig) -> Dict[str, Any]:
+        """Create the maintainer-mode compile job producing the install
+        package for a Docker image. Uses the dedicated test-docker-image
+        presets: unlike the pr presets (IPO disabled for developer build
+        turnaround), the published test image keeps IPO on x64."""
+        preset = (
+            "test-docker-image-arm64"
+            if build_config.architecture == Architecture.AARCH64
+            else "test-docker-image-x64"
+        )
+
+        params = {
+            "context": ["sccache-aws-bucket"],
+            "resource-class": self.sizer.get_resource_class(
+                ResourceSize.XXLARGE, build_config.architecture
+            ),
+            "name": f"build-{build_config.architecture.value}-for-docker-image",
+            "preset": preset,
+            "enterprise": True,
+            "arch": build_config.architecture.value,
+            "publish-artifacts": False,
+            "build-tests": False,
+            "create-install-package": True,
+        }
+
+        if build_config.architecture == Architecture.AARCH64:
+            params["s3-prefix"] = "aarch64"
+
+        return {"compile-linux": params}
+
+    def _create_docker_build_job(
+        self,
+        build_config: BuildConfig,
+        docker_arch: str,
+        requires: List[str],
+    ) -> Dict[str, Any]:
+        """Create the job that builds and locally saves one architecture's
+        pair of Docker images (core-test and client-tools-test)."""
+        return {
+            "build-docker-image": {
+                "name": f"build-{build_config.architecture.value}-docker-image",
+                "resource-class": self.sizer.get_resource_class(
+                    ResourceSize.CIRCLECI_LARGE, build_config.architecture
+                ),
+                "arch": docker_arch,
+                "build-arch": build_config.architecture.value,
+                "requires": requires,
+            }
+        }
+
+    def _create_docker_manifest_job(
+        self, tag: str, requires: List[str]
+    ) -> Dict[str, Any]:
+        """Create the job that pushes the multi-arch core-test and
+        client-tools-test manifests to ECR."""
+        return {
+            "push-docker-manifest": {
+                "name": "push-docker-manifest",
+                "resource-class": self.sizer.get_resource_class(
+                    ResourceSize.CIRCLECI_LARGE, Architecture.X64
+                ),
+                "tag": tag,
+                "requires": requires,
+            }
+        }
 
     def _add_test_jobs(
         self,
@@ -328,10 +441,15 @@ class CircleCIGenerator(OutputGenerator):
         A single TestJob may result in multiple CircleCI jobs if:
         - Deployment type is None (both single and cluster)
         - Replication version 2 is enabled (additional cluster job)
+        - RTA UI tests (one job per deployment: SG, CL)
 
         Returns:
             List of job definitions (excludes jobs with no suites after filtering)
         """
+        # Handle RTA UI tests specially - they generate multiple jobs
+        if job.job_type == "run-rta-tests":
+            return self._create_rta_test_jobs(job, build_config, build_jobs)
+
         result = []
         deployment_type = job.options.deployment_type
         add_job_to_result = lambda job_def: result.append(job_def) if job_def else None
@@ -599,6 +717,60 @@ class CircleCIGenerator(OutputGenerator):
         elif build_config.build_variant.is_alubsan:
             return "alubsan"
         return ""
+
+    def _create_rta_test_jobs(
+        self,
+        job: TestJob,
+        build_config: BuildConfig,
+        build_jobs: List[str],
+    ) -> List[Dict[str, Any]]:
+        """
+        Create RTA UI test job definitions.
+
+        RTA tests use run-rta-tests job with different parameters than regular tests.
+
+        Returns:
+            List of job definitions (one per deployment).
+        """
+        # Build filter string with trailing space (matches old generator behavior)
+        ui_filter = "".join(
+            f"--ui-include-test-suite {suite.name} " for suite in job.suites
+        )
+        # Ensure trailing space is preserved (old generator compatibility)
+        if ui_filter and not ui_filter.endswith(" "):
+            ui_filter += " "
+
+        # Calculate bucket count
+        bucket_count = job.get_bucket_count()
+        if bucket_count is None or bucket_count == "auto":
+            bucket_count = len(job.suites)
+
+        # Get RTA branch from repository config
+        rta_branch = "main"
+        if job.repository and job.repository.git_branch:
+            rta_branch = job.repository.git_branch
+
+        deployments = ["single", "cluster"]
+        sanitizer_suffix = build_config.build_variant.get_suffix()
+
+        result_jobs = []
+        for deployment in deployments:
+            job_dict = {
+                "name": f"test-{deployment}-UI-{build_config.architecture.value}{sanitizer_suffix}",
+                "suiteName": f"{deployment}-UI",
+                "arangosh_args": "",
+                "deployment": "SG" if deployment == "single" else "CL",
+                "browser": "Remote_CHROME",
+                "enterprise": "EP",
+                "filterStatement": ui_filter,
+                "requires": build_jobs,
+                "rta-branch": rta_branch,
+                "buckets": bucket_count,
+                "sanitizer": self._get_sanitizer_param(build_config),
+            }
+            result_jobs.append({"run-rta-tests": job_dict})
+
+        return result_jobs
 
     def _add_repository_config(self, job_dict: Dict[str, Any], job: TestJob) -> None:
         """Add repository configuration to job dict if job has external repo."""
