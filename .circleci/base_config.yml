@@ -318,9 +318,6 @@ commands:
             - attach_workspace_from_s3:
                 at: .
                 archive: binaries.tar.gz
-            - attach_workspace_from_s3:
-                at: .
-                archive: frontend.tar.gz
       - run:
           name: Log processes
           command: |
@@ -534,29 +531,6 @@ jobs:
               echo "Nothing to cancel"
             fi
 
-  build-frontend:
-    docker:
-      - image: << pipeline.parameters.build-docker-image >>
-    resource_class: arangodb/large-amd64
-    steps:
-      - checkout-arangodb:
-          with-submodules: false
-          destination: "/root/project"
-      - run:
-          name: Build frontend
-          command: |
-            cd js/apps/system/_admin/aardvark/APP/react
-            tar -xJf /node_modules.tar.xz
-            yarn install
-            yarn build
-      - persist_to_workspace:
-          root: .
-          paths: js/apps/system/_admin/aardvark/APP/react/build
-      - persist_workspace_to_s3:
-          root: .
-          paths: js/apps/system/_admin/aardvark/APP/react/build
-          archive: frontend.tar.gz
-
   compile-linux:
     parameters:
       preset:
@@ -650,7 +624,6 @@ jobs:
                 name: Create install package
                 command: |
                   mkdir install
-                  # Note: ATM this will rebuild the frontend
                   DESTDIR=`pwd`/install cmake --build --preset << parameters.preset >> --parallel 16 --target install
                   cp build/bin/arangodb ./install/usr/bin/
                   if [ << parameters.enterprise >> = true ]; then
