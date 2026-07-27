@@ -661,9 +661,11 @@ Result GraphManager::ensureCollections(
   }
   if (createRequests.empty()) {
     // Nothing to do.
-    if (leadingCollection.has_value() && graph.requiresInitialUpdate()) {
+    if (anyExistingCollection != nullptr && leadingCollection.has_value() &&
+        graph.requiresInitialUpdate()) {
       // We can only end up here if we have an existing collection
-      TRI_ASSERT(anyExistingCollection != nullptr);
+      // - moved the check from an assert to an if becasue it is not
+      // necessarily an error and we have test path that checks this
       TRI_ASSERT(pickedExisting);
       graph.updateInitial({anyExistingCollection}, leadingCollection,
                           getLeaderName);
