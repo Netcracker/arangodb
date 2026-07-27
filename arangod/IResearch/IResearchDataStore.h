@@ -43,6 +43,19 @@
 #include <atomic>
 #include <filesystem>
 
+namespace irs {
+//  [TODO] COR-795 Move this inspector to lib/iresearch.
+//  We'll have to add arango_inspection dependency to
+//  lib/iresearch
+template<class Inspector>
+auto inspect(Inspector& f, irs::SegmentInfo& x) {
+  return f.object(x).fields(f.field("name", x.name),
+                            f.field("docsCount", x.docs_count),
+                            f.field("liveDocsCount", x.live_docs_count),
+                            f.field("byteSize", x.byte_size));
+}
+}  // namespace irs
+
 namespace arangodb {
 namespace replication2::replicated_state::document {
 class DocumentStateShardHandler;
@@ -295,6 +308,26 @@ class IResearchDataStore {
   ////////////////////////////////////////////////////////////////////////////////
   virtual Stats stats() const;
 
+  struct DatastoreStats {
+    std::vector<irs::SegmentInfo> segments;
+
+    template<class Inspector>
+    friend inline auto inspect(Inspector& f, DatastoreStats& x) {
+      return f.object(x).fields(f.field("segments", x.segments));
+    }
+  };
+
+  template<class T>
+  static bool toVelocyPack(T& value, arangodb::velocypack::Builder& builder) {
+    arangodb::inspection::VPackSaveInspector<> inspector{builder};
+    if (auto status = inspector.apply(value); !status.ok()) {
+      return false;
+    }
+    return true;
+  }
+
+  virtual DatastoreStats datastoreStats() const;
+
   //////////////////////////////////////////////////////////////////////////////
   /// @brief set the data store to out of sync. if a data store is out of sync,
   /// it is known to have incomplete data and may refuse to serve queries
@@ -476,6 +509,12 @@ class IResearchDataStore {
   /// @note Unsafe, can only be called is _asyncSelf is locked
   ////////////////////////////////////////////////////////////////////////////////
   Stats updateStatsUnsafe(DataSnapshotPtr data) const;
+
+  ////////////////////////////////////////////////////////////////////////////////
+  /// @brief Fetch index stats for current snapshot
+  /// @note Unsafe, can only be called is _asyncSelf is locked
+  ////////////////////////////////////////////////////////////////////////////////
+  virtual DatastoreStats getDatastoreStatsUnsafe(DataSnapshotPtr data) const;
 
   void initClusterMetrics() const;
 

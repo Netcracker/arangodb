@@ -1901,6 +1901,33 @@ IResearchDataStore::Stats IResearchDataStore::updateStatsUnsafe(
   return stats;
 }
 
+IResearchDataStore::DatastoreStats IResearchDataStore::getDatastoreStatsUnsafe(
+    DataSnapshotPtr data) const {
+  TRI_ASSERT(data);
+  auto& reader = data->_reader;
+  TRI_ASSERT(reader);
+  DatastoreStats dsStats;
+  const auto& segments = reader->Meta().index_meta.segments;
+  std::for_each(segments.begin(), segments.end(),
+                [&dsStats](const irs::IndexSegment& segment) {
+                  irs::SegmentInfo segInfo;
+                  segInfo = segment.meta;
+                  dsStats.segments.push_back(segInfo);
+                });
+
+  return dsStats;
+}
+
+IResearchDataStore::DatastoreStats IResearchDataStore::datastoreStats() const {
+  auto linkLock = _asyncSelf->lock();
+  if (!linkLock) {
+    return {};
+  }
+
+  TRI_ASSERT(_dataStore);
+  return getDatastoreStatsUnsafe(_dataStore.loadSnapshot());
+}
+
 void IResearchDataStore::toVelocyPackStats(VPackBuilder& builder) const {
   TRI_ASSERT(builder.isOpenObject());
 
