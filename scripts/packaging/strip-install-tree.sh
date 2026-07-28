@@ -23,8 +23,7 @@ cd "$1"
 case "${PACKAGE_STRIP}" in
   All|ExceptArangod)
     strip usr/bin/arangodump usr/bin/arangoexport usr/bin/arangoimport \
-          usr/bin/arangorestore usr/bin/arangosh usr/bin/arangovpack \
-          usr/bin/arangobench
+          usr/bin/arangorestore usr/bin/arangosh usr/bin/arangovpack
     ;;
 esac
 

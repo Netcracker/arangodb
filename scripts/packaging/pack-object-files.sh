@@ -52,7 +52,7 @@ INCLUSION_LIST="$(mktemp)"
 trap 'rm -f "${INCLUSION_LIST}"' EXIT
 
 find "${BUILD_DIR}" -name "*.a" > "${INCLUSION_LIST}"
-for obj in arangovpack arangobackup arangobench arangosh arangodump \
+for obj in arangovpack arangobackup arangosh arangodump \
            arangoexport arangorestore arangoimport arangod; do
   find "${BUILD_DIR}" -name "${obj}.cpp.o" >> "${INCLUSION_LIST}"
 done
