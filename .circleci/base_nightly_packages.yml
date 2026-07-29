@@ -11,7 +11,7 @@ version: 2.1
 #
 # Produces for the enterprise edition, on x86_64 and arm64:
 #   - TAR.GZ bundles (server, client)             [build-tarballs]
-#   - Docker images + multi-arch manifests        [build-ubuntu-images]
+#   - Docker images + multi-arch manifests        [build-alpine-images]
 #     (Ubuntu 26.04 based, always TWO images: arangodb/core-preview —
 #     the server, client tools included — and arangodb/client-tools-preview
 #     — the client tools only)
@@ -183,7 +183,7 @@ parameters:
     type: boolean
     default: true
     description: "Build the TAR.GZ server and client bundles for amd64 and arm64 (the only package format of 4.0)."
-  build-ubuntu-images:
+  build-alpine-images:
     type: boolean
     default: true
     description: "Build the Alpine-based Docker images (per architecture: amd64 and arm64), always producing TWO images: arangodb/core-preview (server only, no client tools) and arangodb/client-tools-preview (client tools only); the publish job pushes them and creates their multi-arch manifests at the end."
@@ -1669,7 +1669,7 @@ jobs:
             # client-tools-preview: client tools only) share one
             # pipeline parameter and one tag scheme (suffix-less).
             IMAGES=()
-            if [ "<< pipeline.parameters.build-ubuntu-images >>" = "true" ]; then
+            if [ "<< pipeline.parameters.build-alpine-images >>" = "true" ]; then
               IMAGES=("core-preview" "client-tools-preview")
             fi
             if [ ${#IMAGES[@]} -eq 0 ]; then
@@ -1824,7 +1824,7 @@ jobs:
             fi
 
             IMAGES=()
-            if [ "<< pipeline.parameters.build-ubuntu-images >>" = "true" ]; then
+            if [ "<< pipeline.parameters.build-alpine-images >>" = "true" ]; then
               IMAGES=("core-preview" "client-tools-preview")
             fi
             if [ "${PR_RUN}" = "true" ] && [ ${#IMAGES[@]} -gt 0 ]; then
@@ -1908,7 +1908,7 @@ jobs:
             mkdir -p "${OUT}"
 
             IMAGES=()
-            if [ "<< pipeline.parameters.build-ubuntu-images >>" = "true" ]; then
+            if [ "<< pipeline.parameters.build-alpine-images >>" = "true" ]; then
               IMAGES=("core-preview" "client-tools-preview")
             fi
             if [ ${#IMAGES[@]} -eq 0 ]; then
@@ -2013,7 +2013,7 @@ jobs:
             # always has a path to store.
             mkdir -p /tmp/nightly-index
             if [ "<< pipeline.parameters.build-tarballs >>" = "false" ] && \
-               [ "<< pipeline.parameters.build-ubuntu-images >>" = "false" ]; then
+               [ "<< pipeline.parameters.build-alpine-images >>" = "false" ]; then
               echo "Nothing was published to GCS, skipping index regeneration"
               exit 0
             fi
