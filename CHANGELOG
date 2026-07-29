@@ -6,6 +6,11 @@
 
 * Updated ArangoDB Starter to v0.20.0-preview-13.
 
+* Updated node modules:
+ - brace-expansion to 5.0.8
+ - fast-uri to 3.1.4
+ - js-yaml to 4.3.0
+
 * Removed the deprecated `hash` and `skiplist` index types from the index
   aliases reported by the `GET /_api/engine` endpoint, as they can no longer
   be created.
