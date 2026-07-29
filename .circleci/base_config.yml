@@ -736,8 +736,8 @@ jobs:
       - run:
           name: Build Docker Images
           command: |
-            # Two Ubuntu-based (26.04) test images per architecture:
-            # core-test (server, client tools included) and
+            # Two Alpine-based (3.24) test images per architecture:
+            # core-test (server only, no client tools) and
             # client-tools-test (client tools only, pruned from the same
             # install tree the way build-targz.sh builds the client bundle).
             set -eu
@@ -751,10 +751,20 @@ jobs:
                    install-client/usr/share/arangodb3/arangodb-update-db \
                    install-client/etc \
                    install-client/var
+            # Server image ships no client tools (mirrors the TAR.GZ
+            # server bundle): drop the binaries, their configs, man pages
+            # and the client-only JS tree.
+            for tool in arangobackup arangodump arangoexport arangoimport \
+                        arangoinspect arangorestore arangosh arangovpack; do
+              rm -f install/usr/bin/"${tool}" \
+                    install/etc/arangodb3/"${tool}".conf
+            done
+            rm -rf install/usr/share/man/man1 \
+                   install/usr/share/arangodb3/js
 
-            docker build --platform linux/<< parameters.arch >> --build-arg arch=<< parameters.arch >> -t arangodb/core-test:local-<< parameters.arch >> --file deploy-ubuntu.dockerfile .
+            docker build --platform linux/<< parameters.arch >> --build-arg arch=<< parameters.arch >> -t arangodb/core-test:local-<< parameters.arch >> --file deploy-alpine.dockerfile .
             docker save -o /tmp/docker-core-<< parameters.build-arch >>.tar arangodb/core-test:local-<< parameters.arch >>
-            docker build --platform linux/<< parameters.arch >> --build-arg arch=<< parameters.arch >> -t arangodb/client-tools-test:local-<< parameters.arch >> --file deploy-ubuntu-client.dockerfile .
+            docker build --platform linux/<< parameters.arch >> --build-arg arch=<< parameters.arch >> -t arangodb/client-tools-test:local-<< parameters.arch >> --file deploy-alpine-client.dockerfile .
             docker save -o /tmp/docker-client-tools-<< parameters.build-arch >>.tar arangodb/client-tools-test:local-<< parameters.arch >>
       - persist_to_workspace:
           root: /tmp

@@ -1,6 +1,12 @@
 4.0.0 (XXXX-XX-XX)
 ------------------
 
+* The server Docker image and the server TAR.GZ bundle no longer contain the
+  client tools (arangosh, arangobackup, arangodump, arangoexport,
+  arangoimport, arangoinspect, arangorestore, arangovpack) and their
+  resources. Use the client-tools Docker image or the client TAR.GZ bundle
+  instead.
+
 * Upgraded included rclone to v1.74.4 with go1.25.12 and non-vulnerable
   dependencies.
 

@@ -1,11 +1,14 @@
-FROM ubuntu:26.04
+# Server-only image (arangodb/core-*): arangod, the starter and rclone.
+# Client tools (arangosh, arangodump, ...) are not part of this image;
+# they live in the client-tools image (deploy-alpine-client.dockerfile).
+# The CI job that builds this image prunes them from the install tree.
+FROM alpine:3.24
 MAINTAINER Max Neunhoeffer <hackers@arangodb.com>
 
 ARG arch
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl jq pwgen numactl elfutils sysstat ca-certificates vim lsof && apt-get autoremove -y && apt-get clean
-
-ENV GLIBCXX_FORCE_NEW=1
+RUN apk update --no-cache && apk upgrade --no-cache
+RUN apk add --no-cache pwgen numactl numactl-tools elfutils
 
 COPY ./install/ /
 COPY setup.sh /setup.sh
@@ -21,7 +24,7 @@ RUN echo "UTC" > /etc/timezone
 RUN chgrp 0 /var/lib/arangodb3 && \
     chmod 775 /var/lib/arangodb3
 
-COPY entrypoint-ubuntu.sh /entrypoint.sh
+COPY entrypoint-alpine.sh /entrypoint.sh
 RUN ["chmod", "+x", "/entrypoint.sh"]
 ENTRYPOINT [ "/entrypoint.sh" ]
 

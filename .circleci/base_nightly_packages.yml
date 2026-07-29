@@ -28,7 +28,7 @@ version: 2.1
 #                       inside the regular Ubuntu build image (which also
 #                       carries clamav)
 #   build-nightly-docker-image
-#                       one job per arch; builds BOTH Ubuntu-based images
+#                       one job per arch; builds BOTH Alpine-based images
 #                       (core-preview and client-tools-preview) and exports
 #                       them via "docker save" into the workspace (no push
 #                       here)
@@ -186,7 +186,7 @@ parameters:
   build-ubuntu-images:
     type: boolean
     default: true
-    description: "Build the Ubuntu-based Docker images (per architecture: amd64 and arm64), always producing TWO images: arangodb/core-preview (server, including the client tools) and arangodb/client-tools-preview (client tools only); the publish job pushes them and creates their multi-arch manifests at the end."
+    description: "Build the Alpine-based Docker images (per architecture: amd64 and arm64), always producing TWO images: arangodb/core-preview (server only, no client tools) and arangodb/client-tools-preview (client tools only); the publish job pushes them and creates their multi-arch manifests at the end."
   push-images-to-gcr-also:
     type: boolean
     default: true
@@ -817,7 +817,7 @@ jobs:
 
   # ── Docker images ─────────────────────────────────────────────────────────────
   build-nightly-docker-image:
-    # Builds BOTH Ubuntu-based nightly images for one architecture —
+    # Builds BOTH Alpine-based nightly images for one architecture —
     # arangodb/core-preview (server, client tools included) and
     # arangodb/client-tools-preview (client tools only, pruned from the
     # same install tree the way build-targz.sh builds the client bundle) —
@@ -865,7 +865,7 @@ jobs:
             /home/circleci/project/scripts/packaging/strip-install-tree.sh \
               /home/circleci/project/scripts/docker/deploy/install
       - run:
-          name: Prune client-tools install tree
+          name: Prune install trees for Docker images
           command: |
             # The client image ships the same tree as the TAR.GZ client
             # bundle (build-targz.sh): client tools present, server bits
@@ -883,6 +883,19 @@ jobs:
             find install-client/usr/share/man -type f \
               \( -name 'arangod.8' -o -name 'arangodb.8' -o -name 'arango-dfdb.8' -o -name 'rcarangod.8' \) \
               -delete 2>/dev/null || true
+            # The server image ships no client tools (they live in the
+            # client-tools image, mirroring the TAR.GZ server bundle):
+            # remove the binaries, their configs, man pages and the JS tree
+            # (client-tools-only since 4.0 — arangod has no server-side JS).
+            # Keep the starter (usr/bin/arangodb), rclone, ICU data and
+            # tzdata under usr/share/arangodb3.
+            for tool in arangobackup arangodump arangoexport arangoimport \
+                        arangoinspect arangorestore arangosh arangovpack; do
+              rm -f install/usr/bin/"${tool}" \
+                    install/etc/arangodb3/"${tool}".conf
+            done
+            rm -rf install/usr/share/man/man1 \
+                   install/usr/share/arangodb3/js
       - run:
           name: Build and export Docker images
           command: |
@@ -900,9 +913,9 @@ jobs:
 
             for IMAGE_NAME in core-preview client-tools-preview; do
               if [ "${IMAGE_NAME}" = "core-preview" ]; then
-                DOCKERFILE=deploy-ubuntu.dockerfile
+                DOCKERFILE=deploy-alpine.dockerfile
               else
-                DOCKERFILE=deploy-ubuntu-client.dockerfile
+                DOCKERFILE=deploy-alpine-client.dockerfile
               fi
               VERSION_TAG="arangodb/${IMAGE_NAME}:${VERSION}-${TAG_ARCH}"
 
@@ -933,7 +946,7 @@ jobs:
                 echo "ArangoDB nightly Docker image build report"
                 echo "=========================================="
                 echo "Image:     ${VERSION_TAG}"
-                echo "Base:      ubuntu:26.04"
+                echo "Base:      alpine:3.24"
                 echo "Platform:  linux/<< parameters.arch >>"
                 echo "Image ID:  $(docker image inspect --format '{{.Id}}' "${VERSION_TAG}")"
                 echo "Created:   $(docker image inspect --format '{{.Created}}' "${VERSION_TAG}")"
@@ -1652,8 +1665,8 @@ jobs:
             # workspace artifacts) but never logs in or pushes.
             PR_RUN="<< pipeline.parameters.pr-run >>"
             REPORT=/tmp/docker-publish-report.txt
-            # Both Ubuntu-based images (core-preview: server incl. client
-            # tools; client-tools-preview: client tools only) share one
+            # Both Alpine-based images (core-preview: server only;
+            # client-tools-preview: client tools only) share one
             # pipeline parameter and one tag scheme (suffix-less).
             IMAGES=()
             if [ "<< pipeline.parameters.build-ubuntu-images >>" = "true" ]; then
@@ -1913,7 +1926,7 @@ jobs:
                 echo "ArangoDB nightly Docker image publish report"
                 echo "============================================"
                 echo "Image:     arangodb/${IMG}:${VERSION}"
-                echo "Base:      ubuntu:26.04"
+                echo "Base:      alpine:3.24"
                 echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
                 echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
                 if [ "${PR_RUN}" = "true" ]; then

@@ -66,7 +66,9 @@ sed -i -E "s/@ARANGODB_PACKAGE_NAME@/${NAME}-${OS}-${V}${ARCH_SUFFIX}/g" README
 
 mkdir -p "${PACKAGES_OUT}"
 
-# Server bundle
+# Server bundle: server bits only — the client tools (binaries, their
+# launcher wrappers, man pages and the client-only JS tree) ship in the
+# client bundle instead.
 cd "${WORK}"
 cp -a targz "${NAME}-${OS}-${V}${ARCH_SUFFIX}"
 tar czf "${PACKAGES_OUT}/${NAME}-${OS}-${V}${ARCH_SUFFIX}.tar.gz" \
@@ -74,6 +76,16 @@ tar czf "${PACKAGES_OUT}/${NAME}-${OS}-${V}${ARCH_SUFFIX}.tar.gz" \
   --exclude "etc" \
   --exclude "bin/README*" \
   --exclude "var" \
+  --exclude "bin/arangobackup" \
+  --exclude "bin/arangodump" \
+  --exclude "bin/arangoexport" \
+  --exclude "bin/arangoimport" \
+  --exclude "bin/arangoinspect" \
+  --exclude "bin/arangorestore" \
+  --exclude "bin/arangosh" \
+  --exclude "bin/arangovpack" \
+  --exclude "usr/share/man/man1" \
+  --exclude "usr/share/arangodb3/js" \
   "${NAME}-${OS}-${V}${ARCH_SUFFIX}"
 rm -rf "${NAME}-${OS}-${V}${ARCH_SUFFIX}"
 
