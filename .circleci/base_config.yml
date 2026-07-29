@@ -33,7 +33,7 @@ parameters:
     default: false
   create-test-docker-images:
     type: enum
-    enum: [none, ubuntu]
+    enum: [none, alpine]
     default: none
   rebuild-test-docker-images:
     type: boolean

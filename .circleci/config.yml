@@ -48,12 +48,12 @@ parameters:
     description: "filter to be executed testuite names for containing this string"
   create-test-docker-images:
     type: enum
-    enum: [none, ubuntu]
+    enum: [none, alpine]
     default: none
     description: "Build and publish multi-arch (amd64 + arm64) test Docker images
-      of the Enterprise Edition from this commit's build results; 'ubuntu' builds
-      TWO Ubuntu-26.04-based images: arangodb/core-test (server, client tools
-      included) and arangodb/client-tools-test (client tools only); 'none'
+      of the Enterprise Edition from this commit's build results; 'alpine' builds
+      TWO Alpine-3.24-based images: arangodb/core-test (server only, no client
+      tools) and arangodb/client-tools-test (client tools only); 'none'
       disables. Both are pushed to public ECR under public.ecr.aws/b0b8h2r4/,
       tagged <community sha7>_<enterprise sha7> (multi-arch manifest) with
       -amd64 / -arm64v8 per-arch tags."

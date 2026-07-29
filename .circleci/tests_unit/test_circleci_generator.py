@@ -217,7 +217,7 @@ class TestDockerImagesWorkflow:
         config = GeneratorConfig(
             filter_criteria=FilterCriteria(),
             circleci=CircleCIConfig(
-                create_test_docker_images="ubuntu", test_image="default"
+                create_test_docker_images="alpine", test_image="default"
             ),
         )
         env_getter = lambda k, default: (
@@ -331,7 +331,7 @@ class TestDockerImagesWorkflow:
         per-workflow docker job is gone from them."""
         config = GeneratorConfig(
             filter_criteria=FilterCriteria(),
-            circleci=CircleCIConfig(create_test_docker_images="ubuntu", test_image="default"),
+            circleci=CircleCIConfig(create_test_docker_images="alpine", test_image="default"),
             build_variants=[BuildVariant.NORMAL],
         )
         gen = CircleCIGenerator(

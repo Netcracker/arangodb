@@ -279,7 +279,7 @@ def create_generator_config(
 )
 @click.option(
     "--create-test-docker-images",
-    type=click.Choice(["none", "ubuntu"]),
+    type=click.Choice(["none", "alpine"]),
     default="none",
     help="Build and publish the multi-arch arangodb/core-test and "
     "arangodb/client-tools-test Docker images (Ubuntu 26.04 based) to "
