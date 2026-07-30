@@ -562,22 +562,17 @@ Result GraphManager::ensureCollections(
 
   auto anyExistingCollection =
       std::invoke([&]() -> std::shared_ptr<LogicalCollection> {
-        if (!existentDocumentCollections.empty()) {
-          // Prefer Vertex collections
-          for (auto const& col : existentDocumentCollections) {
-            // We need to ignore satelliteCollections on SmartGraphs
-            if (!graph.isSmart() || !col->isSatellite()) {
-              return col;
-            }
+        // Prefer Vertex collections
+        for (auto const& col : existentDocumentCollections) {
+          // We need to ignore satelliteCollections on SmartGraphs
+          if (!graph.isSmart() || !col->isSatellite()) {
+            return col;
           }
         }
-        if (!existentEdgeCollections.empty()) {
-          // over edge collections
-          for (auto const& col : existentEdgeCollections) {
-            // We need to ignore satelliteCollections on SmartGraphs
-            if (!graph.isSmart() || !col->isSatellite()) {
-              return col;
-            }
+        for (auto const& col : existentEdgeCollections) {
+          // We need to ignore satelliteCollections on SmartGraphs
+          if (!graph.isSmart() || !col->isSatellite()) {
+            return col;
           }
         }
         return nullptr;
@@ -588,9 +583,20 @@ Result GraphManager::ensureCollections(
   bool pickedExisting = false;
 
   if (config.isOneShardDB) {
+    // here leading collection is set for one shard
     leadingCollection = config.defaultDistributeShardsLike;
     TRI_ASSERT(leadingCollection.has_value() &&
                !leadingCollection.value().empty());
+    if (anyExistingCollection == nullptr) {
+      // anyExistingCollection = coll(leadingCollection)
+      std::shared_ptr<LogicalCollection> col;
+      Result res = methods::Collections::lookup(ctx()->vocbase(),
+                                                leadingCollection.value(), col);
+      LOG_DEVEL << "Lookup successful: " << inspection::json(res);
+      if (res.ok()) {
+        anyExistingCollection = col;
+      }
+    }
     pickedExisting = true;
   } else {
     // This will only have effect in Enterprise Version
@@ -663,12 +669,13 @@ Result GraphManager::ensureCollections(
     // Nothing to do.
     if (leadingCollection.has_value() && graph.requiresInitialUpdate()) {
       // We can only end up here if we have an existing collection
-      TRI_ASSERT(anyExistingCollection != nullptr);
+      TRI_ASSERT(anyExistingCollection !=
+                 nullptr);  // FAILING because leadingCollection
       TRI_ASSERT(pickedExisting);
       graph.updateInitial({anyExistingCollection}, leadingCollection,
                           getLeaderName);
     }
-    return {};
+    return {};  // normal db: exists here!
   }
 
 #ifdef USE_ENTERPRISE
@@ -887,8 +894,8 @@ OperationResult GraphManager::removeGraph(Graph const& graph, bool waitForSync,
                                           bool dropCollections) {
   // the set of collections that have no distributeShardsLike attribute
   std::unordered_set<std::string> leadersToBeRemoved;
-  // the set of collections that have a distributeShardsLike attribute, they are
-  // removed before the collections from leadersToBeRemoved
+  // the set of collections that have a distributeShardsLike attribute, they
+  // are removed before the collections from leadersToBeRemoved
   std::unordered_set<std::string> followersToBeRemoved;
   OperationOptions options(ExecContext::current());
 
