@@ -747,8 +747,8 @@ jobs:
             cp -a install install-client
             rm -rf install-client/usr/sbin \
                    install-client/usr/bin/arangodb \
-                   install-client/usr/share/arangodb3/js/server \
-                   install-client/usr/share/arangodb3/arangodb-update-db \
+                   install-client/usr/share/arangodb4/js/server \
+                   install-client/usr/share/arangodb4/arangodb-update-db \
                    install-client/etc \
                    install-client/var
             # Server image ships no client tools (mirrors the TAR.GZ
@@ -757,10 +757,10 @@ jobs:
             for tool in arangobackup arangodump arangoexport arangoimport \
                         arangoinspect arangorestore arangosh arangovpack; do
               rm -f install/usr/bin/"${tool}" \
-                    install/etc/arangodb3/"${tool}".conf
+                    install/etc/arangodb4/"${tool}".conf
             done
             rm -rf install/usr/share/man/man1 \
-                   install/usr/share/arangodb3/js
+                   install/usr/share/arangodb4/js
 
             docker build --platform linux/<< parameters.arch >> --build-arg arch=<< parameters.arch >> -t arangodb/core-test:local-<< parameters.arch >> --file deploy-alpine.dockerfile .
             docker save -o /tmp/docker-core-<< parameters.build-arch >>.tar arangodb/core-test:local-<< parameters.arch >>

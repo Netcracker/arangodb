@@ -34,12 +34,12 @@ if [ -d /sys/devices/system/node/node1 -a -f /proc/self/numa_maps ]; then
 fi
 
 if [ "$1" = 'arangod' ]; then
-    # /var/lib/arangodb3 must exist and
+    # /var/lib/arangodb4 must exist and
     # be writable by the user under which we run the container.
 
     # Make a copy of the configuration file to patch it, note that this
     # must work regardless under which user we run:
-    cp /etc/arangodb3/arangod.conf /tmp/arangod.conf
+    cp /etc/arangodb4/arangod.conf /tmp/arangod.conf
 
     ARANGO_STORAGE_ENGINE=rocksdb
     if [ ! -z "$ARANGO_ENCRYPTION_KEYFILE" ]; then
@@ -47,7 +47,7 @@ if [ "$1" = 'arangod' ]; then
         sed -i /tmp/arangod.conf -e "s;^.*encryption-keyfile.*;encryption-keyfile=$ARANGO_ENCRYPTION_KEYFILE;"
     fi
 
-    if [ ! -f /var/lib/arangodb3/SERVER ] && [ "$SKIP_DATABASE_INIT" != "1" ]; then
+    if [ ! -f /var/lib/arangodb4/SERVER ] && [ "$SKIP_DATABASE_INIT" != "1" ]; then
         if [ ! -z "$ARANGO_ROOT_PASSWORD_FILE" ]; then
             if [ -f "$ARANGO_ROOT_PASSWORD_FILE" ]; then
                 ARANGO_ROOT_PASSWORD="$(cat $ARANGO_ROOT_PASSWORD_FILE)"

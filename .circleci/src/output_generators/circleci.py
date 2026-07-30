@@ -276,7 +276,7 @@ class CircleCIGenerator(OutputGenerator):
         """
         Add a dedicated workflow that builds and publishes the multi-arch
         arangodb/core-test and arangodb/client-tools-test Docker images
-        (Ubuntu 26.04 based, maintainer-mode) to public ECR.
+        (Alpine 3.24 based, maintainer-mode) to public ECR.
 
         Tagging follows the nightly-packages convention: the manifest tag is
         <community sha7>_<enterprise sha7>, per-arch tags append

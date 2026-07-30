@@ -40,9 +40,9 @@ case "${ARCH}" in
 esac
 
 if [ "${EDITION}" = "enterprise" ]; then
-  NAME=arangodb3e
+  NAME=arangodb4e
 else
-  NAME=arangodb3
+  NAME=arangodb4
 fi
 
 V="${ARANGODB_TGZ_UPSTREAM}"
@@ -85,7 +85,7 @@ tar czf "${PACKAGES_OUT}/${NAME}-${OS}-${V}${ARCH_SUFFIX}.tar.gz" \
   --exclude "bin/arangosh" \
   --exclude "bin/arangovpack" \
   --exclude "usr/share/man/man1" \
-  --exclude "usr/share/arangodb3/js" \
+  --exclude "usr/share/arangodb4/js" \
   "${NAME}-${OS}-${V}${ARCH_SUFFIX}"
 rm -rf "${NAME}-${OS}-${V}${ARCH_SUFFIX}"
 
@@ -111,8 +111,8 @@ tar czf "${PACKAGES_OUT}/${CLIENT}.tar.gz" \
   --exclude "${CLIENT}/bin/arangodb" \
   --exclude "${CLIENT}/usr/sbin" \
   --exclude "${CLIENT}/usr/bin/arangodb" \
-  --exclude "${CLIENT}/usr/share/arangodb3/arangodb-update-db" \
-  --exclude "${CLIENT}/usr/share/arangodb3/js/server" \
+  --exclude "${CLIENT}/usr/share/arangodb4/arangodb-update-db" \
+  --exclude "${CLIENT}/usr/share/arangodb4/js/server" \
   "${CLIENT}"
 rm -rf "${CLIENT}"
 

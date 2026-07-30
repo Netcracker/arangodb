@@ -45,7 +45,7 @@ parameters:
   build-alpine-images:
     type: boolean
     default: true
-    description: "Build the Ubuntu-based Docker images (per architecture: amd64 and arm64), always producing TWO images: arangodb/core-preview (server, including the client tools) and arangodb/client-tools-preview (client tools only); the publish job pushes them and creates their multi-arch manifests at the end."
+    description: "Build the Alpine-based Docker images (per architecture: amd64 and arm64), always producing TWO images: arangodb/core-preview (server only, no client tools) and arangodb/client-tools-preview (client tools only); the publish job pushes them and creates their multi-arch manifests at the end."
   push-images-to-gcr-also:
     type: boolean
     default: true

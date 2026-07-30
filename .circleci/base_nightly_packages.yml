@@ -12,8 +12,8 @@ version: 2.1
 # Produces for the enterprise edition, on x86_64 and arm64:
 #   - TAR.GZ bundles (server, client)             [build-tarballs]
 #   - Docker images + multi-arch manifests        [build-alpine-images]
-#     (Ubuntu 26.04 based, always TWO images: arangodb/core-preview —
-#     the server, client tools included — and arangodb/client-tools-preview
+#     (Alpine 3.24 based, always TWO images: arangodb/core-preview —
+#     the server only, no client tools — and arangodb/client-tools-preview
 #     — the client tools only)
 #
 # Build flow (packaging scripts live in scripts/packaging/):
@@ -818,7 +818,7 @@ jobs:
   # ── Docker images ─────────────────────────────────────────────────────────────
   build-nightly-docker-image:
     # Builds BOTH Alpine-based nightly images for one architecture —
-    # arangodb/core-preview (server, client tools included) and
+    # arangodb/core-preview (server only, no client tools) and
     # arangodb/client-tools-preview (client tools only, pruned from the
     # same install tree the way build-targz.sh builds the client bundle) —
     # and exports them via "docker save" into the workspace. Nothing is
@@ -876,8 +876,8 @@ jobs:
             cp -a install install-client
             rm -rf install-client/usr/sbin \
                    install-client/usr/bin/arangodb \
-                   install-client/usr/share/arangodb3/js/server \
-                   install-client/usr/share/arangodb3/arangodb-update-db \
+                   install-client/usr/share/arangodb4/js/server \
+                   install-client/usr/share/arangodb4/arangodb-update-db \
                    install-client/etc \
                    install-client/var
             find install-client/usr/share/man -type f \
@@ -888,14 +888,14 @@ jobs:
             # remove the binaries, their configs, man pages and the JS tree
             # (client-tools-only since 4.0 — arangod has no server-side JS).
             # Keep the starter (usr/bin/arangodb), rclone, ICU data and
-            # tzdata under usr/share/arangodb3.
+            # tzdata under usr/share/arangodb4.
             for tool in arangobackup arangodump arangoexport arangoimport \
                         arangoinspect arangorestore arangosh arangovpack; do
               rm -f install/usr/bin/"${tool}" \
-                    install/etc/arangodb3/"${tool}".conf
+                    install/etc/arangodb4/"${tool}".conf
             done
             rm -rf install/usr/share/man/man1 \
-                   install/usr/share/arangodb3/js
+                   install/usr/share/arangodb4/js
       - run:
           name: Build and export Docker images
           command: |
@@ -1570,7 +1570,7 @@ jobs:
             # nightly/<major.minor>/Linux/{x86_64,aarch64}/ — plus
             # sourceInfo.(log|json) at the <major.minor>/ level next to
             # Linux/ (identical for both arches, so published once instead
-            # of per arch dir) and the arangodb3e-<VERSION>.txt package
+            # of per arch dir) and the arangodb4e-<VERSION>.txt package
             # publish report inside Linux/, next to the arch dirs.
             TOP=/tmp/stage/${PACKAGES}
             STAGE=${TOP}/Linux
@@ -1603,7 +1603,7 @@ jobs:
 
             # The packages section (per-arch FILE/SIZE/SHA256 tables) is
             # written once and shared: it goes into the published
-            # arangodb3e-<VERSION>.txt here and into the combined
+            # arangodb4e-<VERSION>.txt here and into the combined
             # nightly-publish-report.txt in the final report step.
             # Supplemental files (.asc, .clamav, .trivy.*, .sbom.*) are
             # published too but not listed (excluded by the globs).
@@ -1634,7 +1634,7 @@ jobs:
               echo "Sec. gate: << pipeline.parameters.security-check-fail-level >> (findings at or above this level block a publish unless waived; NONE = report-only; active waivers: $(jq -r --arg today "$(date -u +%F)" '[.waivers[]? | select(.expires >= $today)] | length' /home/circleci/project/.circleci/trivy-gate-waivers.json 2>/dev/null || echo "?") — see .circleci/trivy-gate-waivers.json)"
               echo
               cat "${SECTION}"
-            } > "${STAGE}/arangodb3e-${VERSION}.txt"
+            } > "${STAGE}/arangodb4e-${VERSION}.txt"
 
             upload() {
               local arch_dir="$1"
@@ -1650,7 +1650,7 @@ jobs:
             # all promoted to the live tree by the commit step's recursive
             # rsync like everything else.
             upload_top() {
-              gsutil -m cp "${STAGE}/arangodb3e-${VERSION}.txt" \
+              gsutil -m cp "${STAGE}/arangodb4e-${VERSION}.txt" \
                 "${STAGE_GCS}/${PACKAGES}/Linux/" && \
               gsutil -m cp "${TOP}/sourceInfo.log" "${TOP}/sourceInfo.json" \
                 "${STAGE_GCS}/${PACKAGES}/"
@@ -1971,7 +1971,7 @@ jobs:
             # Everything this run published: the packages (incl. the
             # objectfiles archives) with size and SHA256 — the section
             # written by the stage step, which is also published standalone
-            # as <major.minor>/Linux/arangodb3e-<VERSION>.txt — and the Docker
+            # as <major.minor>/Linux/arangodb4e-<VERSION>.txt — and the Docker
             # refs collected by the stage/commit steps. Supplemental files
             # (.asc, .clamav, .trivy.*, .sbom.*) are published too but not
             # listed.

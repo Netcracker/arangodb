@@ -180,7 +180,7 @@ void ConfigFeature::loadConfigFile(std::shared_ptr<ProgramOptions> options,
 
   if (context != nullptr) {
     auto root = context->runRoot();
-    // will resolve to ./build/etc/arangodb3/ in maintainer builds
+    // will resolve to ./build/etc/arangodb4/ in maintainer builds
     auto location = FileUtils::buildFilename(root, _SYSCONFDIR_);
 
     LOG_TOPIC("f39d1", TRACE, Logger::CONFIG)
